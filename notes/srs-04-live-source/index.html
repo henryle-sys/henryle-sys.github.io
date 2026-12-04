@@ -1,0 +1,156 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SRS: shared live source, one stream for many players | Henry Le</title><meta name="description" content="Tracing one live stream through SRS: connection vs source, the registry, the path of one packet, and the patterns that let one stream serve a thousand players."><link rel="canonical" href="https://henryle.dev/notes/srs-04-live-source/"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="alternate" type="application/rss+xml" title="Henry Le" href="/rss.xml"><link rel="sitemap" href="/sitemap-index.xml"><meta property="og:title" content="SRS: shared live source, one stream for many players | Henry Le"><meta property="og:description" content="Tracing one live stream through SRS: connection vs source, the registry, the path of one packet, and the patterns that let one stream serve a thousand players."><meta property="og:url" content="https://henryle.dev/notes/srs-04-live-source/"><meta property="og:type" content="website"><meta property="og:image" content="https://henryle.dev/og/notes/srs-04-live-source.png"><meta property="og:image:alt" content="SRS: shared live source, one stream for many players"><meta name="twitter:card" content="summary_large_image"><meta name="generator" content="Astro v7.4.14"><script>
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><link rel="stylesheet" href="/_astro/Base.DGg2bHjZ.css"></head><body><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="wrap"><a class="brand" href="/">Henry Le</a><nav class="nav" aria-label="Main"><a href="/writing/">Writing</a><a href="/notes/" aria-current="page">Notes</a><a href="/projects/">Projects</a><a href="/gpu/">GPU mode</a><a href="/life/">Life</a><a href="/resume/">Resume</a><a href="/search/" class="nav-search">Search</a></nav><a class="head-search" href="/search/">Search</a><button class="theme-btn" type="button" id="theme-btn" aria-label="Switch color theme">Dark</button></div></header><main id="main" class="wrap"><div class="doc-grid"><nav class="rail rail-left" aria-label="SRS code reading pages"><a class="rail-title" href="/notes/">SRS code reading</a><ul><li><a href="/notes/srs-build-and-stream/">SRS: run it, build it, stream a file to it</a></li><li><a href="/notes/srs-01-clion-makefile/">SRS: index the code in CLion with Makefiles</a></li><li><a href="/notes/srs-map-before-the-code/">SRS: a map before the code</a></li><li><a href="/notes/srs-02-rtmp-objects/">SRS: how the objects fit together for RTMP</a></li><li><a href="/notes/srs-03-shared-live-plane/">SRS: core logic is a flow, not a class</a></li><li><a href="/notes/srs-04-live-source/" aria-current="page">SRS: shared live source, one stream for many players</a></li></ul><a class="rail-more" href="/notes/">All notes</a></nav><article class="doc-main" data-pagefind-body><header class="post-head"><div class="crumb" data-pagefind-ignore><a href="/notes/">Notes</a> / <a href="/notes/">SRS code reading</a></div><h1>SRS: shared live source, one stream for many players</h1><div class="post-meta" data-pagefind-ignore><time datetime="2026-04-16">16 Apr 2026</time><span>Updated 4 Dec 2026</span><span>4 min read</span></div></header><div class="prose"><p>In the earlier notes I traced the structure of SRS as “class A has B, C, D”, from the server down to the socket syscalls. I call that Core #1: the frame that lets everything run. This note is Core #2: the business domain, the part that does what the server is for.</p>
+<p>SRS is built around <strong>stream identity + a shared live path</strong>. Here I follow the state of one stream: how it is collected, shared, sent out to players, and cleaned up.</p>
+<h2 id="stream-identity">Stream identity</h2>
+<p>A stream is identified by its request (<code>ISrsRequest</code>: vhost, app, stream). An RTMP URL like</p>
+<div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.4s4vq.css"><script type="module" src="/_astro/ec.0vx5m.js"></script><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">rtmp://server/live/livestream</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="rtmp://server/live/livestream"><div></div></button></div></figure></div>
+<p>maps to the key <code>live/livestream</code>. That key points to <strong>exactly one</strong> object: a <code>SrsLiveSource</code>.</p>
+<p>Why? Because live streaming is not “one state per client”. It is <strong>many clients sharing one state</strong>. Everyone watching <code>live/livestream</code> must get the same data from the same hub.</p>
+<h2 id="connection-vs-source-the-core-of-sharing">Connection vs source: the core of sharing</h2>
+<p>Two objects sit in the middle of everything:</p>
+<ul>
+<li><code>SrsRtmpConn</code>: <strong>one per client</strong>, lives as long as the TCP session.</li>
+<li><code>SrsLiveSource</code>: <strong>one per stream</strong>, shared by every client of that stream.</li>
+</ul>
+<div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">+------------------+</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">|   SrsRtmpConn    |   one TCP client</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">|  socket, RTMP    |</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">|  req (app/stream)|</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">+--------+---------+</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">         </span></span><span style="--0:#24292e;--1:#e1e4e8">|</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">         </span></span><span style="--0:#24292e;--1:#e1e4e8">| fetch_or_create(req)</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">         </span></span><span style="--0:#24292e;--1:#e1e4e8">v</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">+----------------------+</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">|    SrsLiveSource     |   one stream hub</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">|  - publisher         |</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">|  - consumers[]       |</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">|  - GOP cache         |</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">|  - metadata          |</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">+----------------------+</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="+------------------+|   SrsRtmpConn    |   one TCP client|  socket, RTMP    ||  req (app/stream)|+--------+---------+         |         | fetch_or_create(req)         v+----------------------+|    SrsLiveSource     |   one stream hub|  - publisher         ||  - consumers[]       ||  - GOP cache         ||  - metadata          |+----------------------+"><div></div></button></div></figure></div>
+<p>It looks basic, but it decides the whole architecture:</p>
+<ul>
+<li>A connection <strong>lives as long as its client</strong>: connect, do the work, disconnect, destroy.</li>
+<li>A source <strong>lives as long as its stream</strong>, managed in a pool.</li>
+</ul>
+<p>If each connection owned its own source, there would be one source per client:</p>
+<div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">Publisher conn -&gt; source A</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">Player1 conn   -&gt; source B</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">Player2 conn   -&gt; source C</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="Publisher conn -> source APlayer1 conn   -> source BPlayer2 conn   -> source C"><div></div></button></div></figure></div>
+<p>The players would never see the publisher’s data. So the rule is: <strong>the connection uses the source, it doesn’t own it.</strong></p>
+<p>The picture I keep in my head is a hot pot in the middle of a table. Each person at the table is a connection. The pot is the source. People leave, the pot stays for the others.</p>
+<h2 id="the-registry-srslivesourcemanager">The registry: SrsLiveSourceManager</h2>
+<p>To share a stream, there must be one global place to find it:</p>
+<ul>
+<li><code>_srs_sources = new SrsLiveSourceManager();</code></li>
+<li>the manager keeps <code>pool_</code>, a map from stream key to <code>SrsLiveSource</code></li>
+<li>the key calls are <code>fetch_or_create</code> and <code>fetch</code></li>
+</ul>
+<div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">stream key (string)</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">  </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; SrsLiveSource</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="stream key (string)  -> SrsLiveSource"><div></div></button></div></figure></div>
+<p>Once <code>SrsRtmpConn</code> has parsed the request, it crosses into the domain layer with one call:</p>
+<div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="cpp"><code><div class="ec-line"><div class="code"><span style="--0:#24292E;--1:#E1E4E8">live_sources_-&gt;</span><span style="--0:#6F42C1;--1:#B392F0">fetch_or_create</span><span style="--0:#24292E;--1:#E1E4E8">(req, live_source);</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="live_sources_->fetch_or_create(req, live_source);"><div></div></button></div></figure></div>
+<p>That call is the line between two jobs:</p>
+<ul>
+<li>connection: RTMP commands, socket, session</li>
+<li>domain: stream hub, consumers, GOP cache, fan-out</li>
+</ul>
+<h2 id="what-the-source-holds">What the source holds</h2>
+<p><code>SrsLiveSource</code> has many members. For its job, four matter most:</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>consumers_</code></td>
+<td>the players subscribed to this stream; <code>create_consumer()</code> adds one</td>
+</tr>
+<tr>
+<td><code>meta_</code> (<code>SrsMetaCache</code>)</td>
+<td>metadata and audio/video sequence headers, so a new player can decode right away</td>
+</tr>
+<tr>
+<td><code>gop_cache_</code> (<code>SrsGopCache</code>)</td>
+<td>the latest GOP, so a new player starts without waiting for the next keyframe</td>
+</tr>
+<tr>
+<td><code>hub_</code> (<code>ISrsOriginHub</code>)</td>
+<td>hands packets to HLS, DASH, DVR, forward and transcode</td>
+</tr>
+</tbody>
+</table>
+<p>Others handle timestamps and jitter, bridges to other protocols (RTC, RTSP), edge/origin clusters, and the stream’s lifecycle (<code>can_publish_</code>, <code>stream_die_at_</code>).</p>
+<h2 id="the-path-of-one-packet">The path of one packet</h2>
+<p>The core of a server is how data flows: where it comes in, how it changes, where it goes. So tracing one packet end to end is the fastest way to understand it. I only traced RTMP. Other protocols differ in detail, but the idea is the same.</p>
+<div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">PUBLISHER (OBS / FFmpeg)</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">  </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; SrsRtmpConn::publishing()</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">     </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; rtmp-&gt;recv_message(&amp;msg)</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">     </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; process_publish_message(msg)</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">     </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; source-&gt;on_video(msg) / on_audio(msg)</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">INSIDE SrsLiveSource</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">  </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; jitter-&gt;correct(msg)</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">  </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; gop_cache-&gt;cache(msg)</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">  </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; consumers[i]-&gt;enqueue(msg)</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">  </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; HLS / DVR / forward, if enabled</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">PLAYER CONNECTS</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">  </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; SrsRtmpConn::playing()</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">     </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; source-&gt;create_consumer(consumer)</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">     </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; gop_cache-&gt;dump(consumer)</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">SEND LOOP, PER PLAYER</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">  </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; consumer-&gt;dump_packets(...)</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">  </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; rtmp-&gt;send_and_free_messages(...)</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">  </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; TCP send</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="PUBLISHER (OBS / FFmpeg)  -> SrsRtmpConn::publishing()     -> rtmp->recv_message(&amp;msg)     -> process_publish_message(msg)     -> source->on_video(msg) / on_audio(msg)INSIDE SrsLiveSource  -> jitter->correct(msg)  -> gop_cache->cache(msg)  -> consumers[i]->enqueue(msg)  -> HLS / DVR / forward, if enabledPLAYER CONNECTS  -> SrsRtmpConn::playing()     -> source->create_consumer(consumer)     -> gop_cache->dump(consumer)SEND LOOP, PER PLAYER  -> consumer->dump_packets(...)  -> rtmp->send_and_free_messages(...)  -> TCP send"><div></div></button></div></figure></div>
+<p><code>SrsRtmpConn</code> plays two roles here. A publishing connection receives and pushes into the source. A playing connection pulls from its consumer and sends.</p>
+<p>The point I noticed most: <strong>the source never writes to a player’s socket</strong>. It puts the packet into each consumer’s queue, and each player’s connection pulls from its own queue:</p>
+<div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">source fan-out -&gt; consumer queue -&gt; play conn pulls -&gt; send</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="source fan-out -> consumer queue -> play conn pulls -> send"><div></div></button></div></figure></div>
+<p>With this in mind, the design questions answer themselves. Why a consumer? Why a queue per player? Why dump the GOP cache when a player joins? A slow player only fills its own queue, and a new player gets a picture immediately.</p>
+<h2 id="patterns-registry-flyweight-mediator">Patterns: registry, flyweight, mediator</h2>
+<ul>
+<li><strong>Registry</strong>: the manager maps stream key → source.</li>
+<li><strong>Flyweight</strong>: one stream has exactly one shared object.</li>
+<li><strong>Mediator</strong>: the source sits between the publisher and the players and does the fan-out.</li>
+</ul>
+<p>Together they make sharing cheap:</p>
+<div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">1000 players:</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">  </span></span><span style="--0:#24292e;--1:#e1e4e8">1001 connection objects</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">  </span></span><span style="--0:#24292e;--1:#e1e4e8">1    source object</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="1000 players:  1001 connection objects  1    source object"><div></div></button></div></figure></div>
+<p>With the wrong design (each connection holding its own stream state) there would be 1001 stream states, and every optimization, like the GOP cache, metadata or publisher state, would be copied 1001 times.</p>
+<h2 id="where-to-read-in-the-code">Where to read in the code</h2>
+<ol>
+<li><code>srs_app_rtmp_conn.cpp</code>: <code>do_cycle</code>, <code>publishing</code>, <code>playing</code>, <code>process_publish_message</code></li>
+<li><code>srs_app_rtmp_source.cpp</code>: <code>fetch_or_create</code>, <code>on_video</code>, <code>on_audio</code>, <code>create_consumer</code></li>
+<li>consumer: <code>enqueue</code>, <code>dump_packets</code></li>
+<li>GOP cache: <code>cache</code>, <code>dump</code></li>
+<li>features: HLS, DVR, forwarder</li>
+</ol>
+<h2 id="what-i-take-away">What I take away</h2>
+<p>This is not only about SRS. It is a general shape for backend systems:</p>
+<ul>
+<li><strong>Connections are short-lived</strong> (one per session).</li>
+<li><strong>The domain object lives as long as the business thing it represents</strong> (a stream, a topic, a room).</li>
+<li>To scale, you need <strong>a shared hub, a registry, and fan-out through queues</strong>.</li>
+</ul>
+<p>I see the same shape in a Kafka topic, a Redis pub/sub channel, or a WebRTC room.</p>
+</div><footer class="post-foot" data-pagefind-ignore><p class="tags">Tagged srs, c++, streaming</p><nav class="series-box" aria-label="Series"><h2>SRS code reading</h2><ol><li><a href="/notes/srs-build-and-stream/">SRS: run it, build it, stream a file to it</a></li><li><a href="/notes/srs-01-clion-makefile/">SRS: index the code in CLion with Makefiles</a></li><li><a href="/notes/srs-map-before-the-code/">SRS: a map before the code</a></li><li><a href="/notes/srs-02-rtmp-objects/">SRS: how the objects fit together for RTMP</a></li><li><a href="/notes/srs-03-shared-live-plane/">SRS: core logic is a flow, not a class</a></li><li aria-current="page">SRS: shared live source, one stream for many players</li></ol></nav><nav class="pager" aria-label="More posts"><div><a href="/notes/srs-03-shared-live-plane/"><span>Previous in series</span>SRS: core logic is a flow, not a class</a></div><div class="next"></div></nav><section class="giscus" aria-label="Comments"><script>
+    (function () {
+      var s = document.createElement('script');
+      s.src = 'https://giscus.app/client.js';
+      s.async = true;
+      s.crossOrigin = 'anonymous';
+      var d = {
+        repo: 'henryle-sys/henryle-sys.github.io', repoId: 'R_kgDOLJVEqg',
+        category: 'Announcements', categoryId: 'DIC_kwDOLJVEqs4CcrgC',
+        mapping: 'pathname', strict: '0', reactionsEnabled: '1', emitMetadata: '0',
+        inputPosition: 'top', lang: 'en', loading: 'lazy',
+        theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+      };
+      Object.keys(d).forEach(function (k) { s.setAttribute('data-' + k.replace(/[A-Z]/g, function (m) { return '-' + m.toLowerCase(); }), d[k]); });
+      document.currentScript.parentNode.appendChild(s);
+    })();
+  </script></section></footer></article><nav class="rail rail-right toc" aria-label="On this page"><span class="rail-title">On this page</span><ul><li class="d2"><a href="#stream-identity">Stream identity</a></li><li class="d2"><a href="#connection-vs-source-the-core-of-sharing">Connection vs source: the core of sharing</a></li><li class="d2"><a href="#the-registry-srslivesourcemanager">The registry: SrsLiveSourceManager</a></li><li class="d2"><a href="#what-the-source-holds">What the source holds</a></li><li class="d2"><a href="#the-path-of-one-packet">The path of one packet</a></li><li class="d2"><a href="#patterns-registry-flyweight-mediator">Patterns: registry, flyweight, mediator</a></li><li class="d2"><a href="#where-to-read-in-the-code">Where to read in the code</a></li><li class="d2"><a href="#what-i-take-away">What I take away</a></li></ul></nav><script>
+  (function () {
+    var links = document.querySelectorAll('.toc a');
+    if (!links.length || !('IntersectionObserver' in window)) return;
+    var map = {};
+    links.forEach(function (a) { map[decodeURIComponent(a.getAttribute('href').slice(1))] = a; });
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        links.forEach(function (a) { a.removeAttribute('aria-current'); });
+        var a = map[e.target.id];
+        if (a) a.setAttribute('aria-current', 'true');
+      });
+    }, { rootMargin: '0px 0px -70% 0px' });
+    Object.keys(map).forEach(function (id) { var el = document.getElementById(id); if (el) obs.observe(el); });
+  })();
+</script></div></main><footer class="site-footer"><div class="wrap"><span>Henry Le, Hsinchu. Written for future-me, shared in case it helps you.</span><span class="links"><a href="mailto:henryle.sys@gmail.com">Email</a><a href="https://github.com/henryle-sys">GitHub</a><a href="https://www.linkedin.com/in/henryle-sys/">LinkedIn</a><a href="/rss.xml">RSS</a></span></div></footer><script>
+      (function () {
+        var b = document.getElementById('theme-btn');
+        var label = function () { b.textContent = document.documentElement.dataset.theme === 'dark' ? 'Light' : 'Dark'; };
+        label();
+        b.addEventListener('click', function () {
+          var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+          document.documentElement.dataset.theme = next;
+          try { localStorage.setItem('theme', next); } catch (e) {}
+          label();
+          var f = document.querySelector('iframe.giscus-frame');
+          if (f) f.contentWindow.postMessage({ giscus: { setConfig: { theme: next === 'dark' ? 'dark' : 'light' } } }, 'https://giscus.app');
+        });
+      })();
+    </script></body></html>

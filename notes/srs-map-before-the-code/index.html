@@ -1,0 +1,86 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SRS: a map before the code | Henry Le</title><meta name="description" content="SRS split into layers, from the server process down to features, and the five questions I ask about every class before reading its functions."><link rel="canonical" href="https://henryle.dev/notes/srs-map-before-the-code/"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="alternate" type="application/rss+xml" title="Henry Le" href="/rss.xml"><link rel="sitemap" href="/sitemap-index.xml"><meta property="og:title" content="SRS: a map before the code | Henry Le"><meta property="og:description" content="SRS split into layers, from the server process down to features, and the five questions I ask about every class before reading its functions."><meta property="og:url" content="https://henryle.dev/notes/srs-map-before-the-code/"><meta property="og:type" content="website"><meta property="og:image" content="https://henryle.dev/og/notes/srs-map-before-the-code.png"><meta property="og:image:alt" content="SRS: a map before the code"><meta name="twitter:card" content="summary_large_image"><meta name="generator" content="Astro v7.4.14"><script>
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><link rel="stylesheet" href="/_astro/Base.DGg2bHjZ.css"></head><body><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="wrap"><a class="brand" href="/">Henry Le</a><nav class="nav" aria-label="Main"><a href="/writing/">Writing</a><a href="/notes/" aria-current="page">Notes</a><a href="/projects/">Projects</a><a href="/gpu/">GPU mode</a><a href="/life/">Life</a><a href="/resume/">Resume</a><a href="/search/" class="nav-search">Search</a></nav><a class="head-search" href="/search/">Search</a><button class="theme-btn" type="button" id="theme-btn" aria-label="Switch color theme">Dark</button></div></header><main id="main" class="wrap"><div class="doc-grid"><nav class="rail rail-left" aria-label="SRS code reading pages"><a class="rail-title" href="/notes/">SRS code reading</a><ul><li><a href="/notes/srs-build-and-stream/">SRS: run it, build it, stream a file to it</a></li><li><a href="/notes/srs-01-clion-makefile/">SRS: index the code in CLion with Makefiles</a></li><li><a href="/notes/srs-map-before-the-code/" aria-current="page">SRS: a map before the code</a></li><li><a href="/notes/srs-02-rtmp-objects/">SRS: how the objects fit together for RTMP</a></li><li><a href="/notes/srs-03-shared-live-plane/">SRS: core logic is a flow, not a class</a></li><li><a href="/notes/srs-04-live-source/">SRS: shared live source, one stream for many players</a></li></ul><a class="rail-more" href="/notes/">All notes</a></nav><article class="doc-main" data-pagefind-body><header class="post-head"><div class="crumb" data-pagefind-ignore><a href="/notes/">Notes</a> / <a href="/notes/">SRS code reading</a></div><h1>SRS: a map before the code</h1><div class="post-meta" data-pagefind-ignore><time datetime="2026-12-04">4 Dec 2026</time><span>2 min read</span></div></header><div class="prose"><p>The first week I opened files at random and read functions. I learned function names, not the system. So I stopped and drew a map first.</p>
+<h2 id="the-layers">The layers</h2>
+<p>Top-down, from the process to the features. Each layer only talks to the one below it.</p>
+<div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.4s4vq.css"><script type="module" src="/_astro/ec.0vx5m.js"></script><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">[L0] Server / process      SrsServer, SrsSignalManager</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">         </span></span><span style="--0:#24292e;--1:#e1e4e8">|                 boot, open listeners, reload, shutdown</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">         </span></span><span style="--0:#24292e;--1:#e1e4e8">v</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">[L1] Listener              SrsTcpListener, SrsUdpListener</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">         </span></span><span style="--0:#24292e;--1:#e1e4e8">|                 bind, accept, call back into the server</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">         </span></span><span style="--0:#24292e;--1:#e1e4e8">v</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">[L2] Connection            SrsRtmpConn, SrsRtcConnection, SrsMpegtsSrtConn</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">         </span></span><span style="--0:#24292e;--1:#e1e4e8">|                 one client session, runs as its own coroutine</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">         </span></span><span style="--0:#24292e;--1:#e1e4e8">v</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">[L3] Transport / IO        SrsTcpConnection, SrsRtmpTransport</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">         </span></span><span style="--0:#24292e;--1:#e1e4e8">|                 read/write bytes, timeouts, TLS</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">         </span></span><span style="--0:#24292e;--1:#e1e4e8">v</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">[L4] Protocol              SrsRtmpServer + SrsProtocol, HTTP mux</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">         </span></span><span style="--0:#24292e;--1:#e1e4e8">|                 handshake, decode/encode messages, commands</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">         </span></span><span style="--0:#24292e;--1:#e1e4e8">v</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">[L5] Stream core           SrsLiveSourceManager, SrsLiveSource, SrsLiveConsumer</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">         </span></span><span style="--0:#24292e;--1:#e1e4e8">|                 stream state, fan-out to players, GOP cache</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">         </span></span><span style="--0:#24292e;--1:#e1e4e8">v</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">[L6] Features              SrsOriginHub -&gt; HLS, DVR, DASH, forward, transcode</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">                           </span></span><span style="--0:#24292e;--1:#e1e4e8">plug into the source, can be turned on/off per config</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">[L7] Operations (cross-cutting): statistics, circuit breaker, signals, reload</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="[L0] Server / process      SrsServer, SrsSignalManager         |                 boot, open listeners, reload, shutdown         v[L1] Listener              SrsTcpListener, SrsUdpListener         |                 bind, accept, call back into the server         v[L2] Connection            SrsRtmpConn, SrsRtcConnection, SrsMpegtsSrtConn         |                 one client session, runs as its own coroutine         v[L3] Transport / IO        SrsTcpConnection, SrsRtmpTransport         |                 read/write bytes, timeouts, TLS         v[L4] Protocol              SrsRtmpServer + SrsProtocol, HTTP mux         |                 handshake, decode/encode messages, commands         v[L5] Stream core           SrsLiveSourceManager, SrsLiveSource, SrsLiveConsumer         |                 stream state, fan-out to players, GOP cache         v[L6] Features              SrsOriginHub -> HLS, DVR, DASH, forward, transcode                           plug into the source, can be turned on/off per config[L7] Operations (cross-cutting): statistics, circuit breaker, signals, reload"><div></div></button></div></figure></div>
+<p>One RTMP publish goes through all of them:</p>
+<div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">SrsServer</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8"> </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; SrsTcpListener</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8"> </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; SrsRtmpConn</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8"> </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; SrsRtmpTransport</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8"> </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; RTMP protocol stack</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8"> </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; SrsLiveSourceManager::fetch_or_create</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8"> </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; SrsLiveSource::on_audio / on_video</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8"> </span></span><span style="--0:#24292e;--1:#e1e4e8">-&gt; SrsOriginHub (HLS, DVR, forward...)</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="SrsServer -> SrsTcpListener -> SrsRtmpConn -> SrsRtmpTransport -> RTMP protocol stack -> SrsLiveSourceManager::fetch_or_create -> SrsLiveSource::on_audio / on_video -> SrsOriginHub (HLS, DVR, forward...)"><div></div></button></div></figure></div>
+<p>Why I care about the boundaries more than the boxes:</p>
+<ul>
+<li><strong>Transport doesn’t know RTMP.</strong> You can swap TCP for TLS without touching the protocol code.</li>
+<li><strong>Protocol doesn’t keep stream state.</strong> It only turns bytes into messages and commands.</li>
+<li><strong>Stream core doesn’t know which protocol fed it.</strong> That is why one stream can be published with RTMP and played with HTTP-FLV or HLS.</li>
+<li><strong>Features hang off the core.</strong> Adding HLS doesn’t make the core bigger.</li>
+</ul>
+<p>If I want to add something, the map tells me which layer it touches. That is the real use of the map.</p>
+<h2 id="five-questions-per-class">Five questions per class</h2>
+<p>The second change was how I read a class. Instead of “what does this function do?”, I ask:</p>
+<ol>
+<li>What real thing does this object stand for? (a client, a stream, a player)</li>
+<li>How long does it live?</li>
+<li>Who creates it, and who destroys it?</li>
+<li>What important state does it hold?</li>
+<li>Which objects does it work with?</li>
+</ol>
+<p>For a big server, questions 2 and 3 answer most of the design. Example from the later notes: a connection lives as long as one client, a source lives as long as one stream. Once I knew that, the rest of the code made sense.</p>
+<h2 id="the-order-i-read-in">The order I read in</h2>
+<ol>
+<li>Connection and transport: how a client gets in (next note, using RTMP).</li>
+<li>Protocol: only enough RTMP to find where it hands messages to the stream core.</li>
+<li>Stream core: where the real work is (the last two notes).</li>
+</ol>
+<p>I skip the details of media formats on purpose. I’m interested in how the server is built, and the protocols are a deep topic of their own.</p>
+</div><footer class="post-foot" data-pagefind-ignore><p class="tags">Tagged srs, c++, architecture</p><nav class="series-box" aria-label="Series"><h2>SRS code reading</h2><ol><li><a href="/notes/srs-build-and-stream/">SRS: run it, build it, stream a file to it</a></li><li><a href="/notes/srs-01-clion-makefile/">SRS: index the code in CLion with Makefiles</a></li><li aria-current="page">SRS: a map before the code</li><li><a href="/notes/srs-02-rtmp-objects/">SRS: how the objects fit together for RTMP</a></li><li><a href="/notes/srs-03-shared-live-plane/">SRS: core logic is a flow, not a class</a></li><li><a href="/notes/srs-04-live-source/">SRS: shared live source, one stream for many players</a></li></ol></nav><nav class="pager" aria-label="More posts"><div><a href="/notes/srs-01-clion-makefile/"><span>Previous in series</span>SRS: index the code in CLion with Makefiles</a></div><div class="next"><a href="/notes/srs-02-rtmp-objects/"><span>Next in series</span>SRS: how the objects fit together for RTMP</a></div></nav><section class="giscus" aria-label="Comments"><script>
+    (function () {
+      var s = document.createElement('script');
+      s.src = 'https://giscus.app/client.js';
+      s.async = true;
+      s.crossOrigin = 'anonymous';
+      var d = {
+        repo: 'henryle-sys/henryle-sys.github.io', repoId: 'R_kgDOLJVEqg',
+        category: 'Announcements', categoryId: 'DIC_kwDOLJVEqs4CcrgC',
+        mapping: 'pathname', strict: '0', reactionsEnabled: '1', emitMetadata: '0',
+        inputPosition: 'top', lang: 'en', loading: 'lazy',
+        theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+      };
+      Object.keys(d).forEach(function (k) { s.setAttribute('data-' + k.replace(/[A-Z]/g, function (m) { return '-' + m.toLowerCase(); }), d[k]); });
+      document.currentScript.parentNode.appendChild(s);
+    })();
+  </script></section></footer></article><nav class="rail rail-right toc" aria-label="On this page"><span class="rail-title">On this page</span><ul><li class="d2"><a href="#the-layers">The layers</a></li><li class="d2"><a href="#five-questions-per-class">Five questions per class</a></li><li class="d2"><a href="#the-order-i-read-in">The order I read in</a></li></ul></nav><script>
+  (function () {
+    var links = document.querySelectorAll('.toc a');
+    if (!links.length || !('IntersectionObserver' in window)) return;
+    var map = {};
+    links.forEach(function (a) { map[decodeURIComponent(a.getAttribute('href').slice(1))] = a; });
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        links.forEach(function (a) { a.removeAttribute('aria-current'); });
+        var a = map[e.target.id];
+        if (a) a.setAttribute('aria-current', 'true');
+      });
+    }, { rootMargin: '0px 0px -70% 0px' });
+    Object.keys(map).forEach(function (id) { var el = document.getElementById(id); if (el) obs.observe(el); });
+  })();
+</script></div></main><footer class="site-footer"><div class="wrap"><span>Henry Le, Hsinchu. Written for future-me, shared in case it helps you.</span><span class="links"><a href="mailto:henryle.sys@gmail.com">Email</a><a href="https://github.com/henryle-sys">GitHub</a><a href="https://www.linkedin.com/in/henryle-sys/">LinkedIn</a><a href="/rss.xml">RSS</a></span></div></footer><script>
+      (function () {
+        var b = document.getElementById('theme-btn');
+        var label = function () { b.textContent = document.documentElement.dataset.theme === 'dark' ? 'Light' : 'Dark'; };
+        label();
+        b.addEventListener('click', function () {
+          var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+          document.documentElement.dataset.theme = next;
+          try { localStorage.setItem('theme', next); } catch (e) {}
+          label();
+          var f = document.querySelector('iframe.giscus-frame');
+          if (f) f.contentWindow.postMessage({ giscus: { setConfig: { theme: next === 'dark' ? 'dark' : 'light' } } }, 'https://giscus.app');
+        });
+      })();
+    </script></body></html>

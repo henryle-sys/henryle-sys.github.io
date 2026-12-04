@@ -1,0 +1,72 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CMake: some functions explained | Henry Le</title><meta name="description" content="Short notes on the CMake commands used in this series."><link rel="canonical" href="https://henryle.dev/notes/cmake-extra-functions/"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="alternate" type="application/rss+xml" title="Henry Le" href="/rss.xml"><link rel="sitemap" href="/sitemap-index.xml"><meta property="og:title" content="CMake: some functions explained | Henry Le"><meta property="og:description" content="Short notes on the CMake commands used in this series."><meta property="og:url" content="https://henryle.dev/notes/cmake-extra-functions/"><meta property="og:type" content="website"><meta property="og:image" content="https://henryle.dev/og/notes/cmake-extra-functions.png"><meta property="og:image:alt" content="CMake: some functions explained"><meta name="twitter:card" content="summary_large_image"><meta name="generator" content="Astro v7.4.14"><script>
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><link rel="stylesheet" href="/_astro/Base.DGg2bHjZ.css"></head><body><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="wrap"><a class="brand" href="/">Henry Le</a><nav class="nav" aria-label="Main"><a href="/writing/">Writing</a><a href="/notes/" aria-current="page">Notes</a><a href="/projects/">Projects</a><a href="/gpu/">GPU mode</a><a href="/life/">Life</a><a href="/resume/">Resume</a><a href="/search/" class="nav-search">Search</a></nav><a class="head-search" href="/search/">Search</a><button class="theme-btn" type="button" id="theme-btn" aria-label="Switch color theme">Dark</button></div></header><main id="main" class="wrap"><div class="doc-grid"><nav class="rail rail-left" aria-label="CMake step by step pages"><a class="rail-title" href="/notes/">CMake step by step</a><ul><li><a href="/notes/cmake-01-hello-world/">CMake: hello world</a></li><li><a href="/notes/cmake-02-build-folder/">CMake: separate build files from source</a></li><li><a href="/notes/cmake-03-shared-library/">CMake: build a shared library (.so)</a></li><li><a href="/notes/cmake-04-static-library/">CMake: build a static library (.a)</a></li><li><a href="/notes/cmake-05-include-library/">CMake: include a library in a project</a></li><li><a href="/notes/cmake-extra-functions/" aria-current="page">CMake: some functions explained</a></li></ul><a class="rail-more" href="/notes/">All notes</a></nav><article class="doc-main" data-pagefind-body><header class="post-head"><div class="crumb" data-pagefind-ignore><a href="/notes/">Notes</a> / <a href="/notes/">CMake step by step</a></div><h1>CMake: some functions explained</h1><div class="post-meta" data-pagefind-ignore><time datetime="2024-01-25">25 Jan 2024</time><span>1 min read</span></div></header><div class="prose"><p>make_minimum_required(VERSION 3.10)</p>
+<p><strong>cmake_minimum_required()</strong> : the minimum version that CMake needs to be so that the CMakeLists.txt can be read. Check version of CMake in the system by <em>cmake –version</em></p>
+<div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.4s4vq.css"><script type="module" src="/_astro/ec.0vx5m.js"></script><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">project(Tutorial VERSION 1.0)</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="project(Tutorial VERSION 1.0)"><div></div></button></div></figure></div>
+<p><strong>project() :</strong> giving the name to the project, version of a project can be modified here</p>
+<div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">set(CMAKE_CXX_STANDARD 11) set(CMAKE_CXX_STANDARD_REQUIRED True)</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="set(CMAKE_CXX_STANDARD 11) set(CMAKE_CXX_STANDARD_REQUIRED True)"><div></div></button></div></figure></div>
+<p><strong>set()</strong>: some kind of configuration or setting a variable, with CMake</p>
+<div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">option(USE_MYMATH "use tutorial provided math implementataion" ON)</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="option(USE_MYMATH &quot;use tutorial provided math implementataion&quot; ON)"><div></div></button></div></figure></div>
+<p><strong>option():</strong> declare options for Dev/User to be able to change build options quickly, for example, different os or use different APIs depending on the environment</p>
+<div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">configure_file([TutorialConfig.h.in](http://tutorialconfig.h.in/) TutorialConfig.h)</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="configure_file([TutorialConfig.h.in](http://tutorialconfig.h.in/) TutorialConfig.h)"><div></div></button></div></figure></div>
+<p><strong>configure_file()</strong> : pass environment variables from outside the code into the code, for example, VERSION 1.0 from project(), passed as @Tutorial_VERSION_MAJOR@ → via macro and header pass the value to Tutorial_VERSION_MAJOR inside the code, after build and run, you will see the Version magically appear</p>
+<p><strong>add_subdirectory()</strong> : this command to add a folder during the build process to find a library</p>
+<p><strong>list(APPEND a_variable):</strong> append a variable to a list, useful when adding a bundle of sourcecode to build a targer</p>
+<div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">add_executable(Tutorial tutorial.cxx)</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="add_executable(Tutorial tutorial.cxx)"><div></div></button></div></figure></div>
+<p><strong>add_executable()</strong> : Simply understand it as a way to declare the relationship between the binary named Tutorial and the related source files</p>
+<div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">target_link_libraries(Tutorial PUBLIC ${EXTRA_LIBS})</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="target_link_libraries(Tutorial PUBLIC ${EXTRA_LIBS})"><div></div></button></div></figure></div>
+<p><strong>target_link_libraries</strong>(): declare the target that is called this Tutorial that needs the libs in list of libs in EXTRA_LIBS.</p>
+<div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">target_include_directories(Tutorial PUBLIC "${PROJECT_BINARY_DIR}" ${EXTRA_INCLUDES} )</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="target_include_directories(Tutorial PUBLIC &quot;${PROJECT_BINARY_DIR}&quot; ${EXTRA_INCLUDES} )"><div></div></button></div></figure></div>
+<p><strong>target_include_directories</strong>() : Similar to the above, this command to declare which directories are relevant (containing some libs).</p>
+</div><footer class="post-foot" data-pagefind-ignore><p class="tags">Tagged cmake</p><nav class="series-box" aria-label="Series"><h2>CMake step by step</h2><ol><li><a href="/notes/cmake-01-hello-world/">CMake: hello world</a></li><li><a href="/notes/cmake-02-build-folder/">CMake: separate build files from source</a></li><li><a href="/notes/cmake-03-shared-library/">CMake: build a shared library (.so)</a></li><li><a href="/notes/cmake-04-static-library/">CMake: build a static library (.a)</a></li><li><a href="/notes/cmake-05-include-library/">CMake: include a library in a project</a></li><li aria-current="page">CMake: some functions explained</li></ol></nav><nav class="pager" aria-label="More posts"><div><a href="/notes/cmake-05-include-library/"><span>Previous in series</span>CMake: include a library in a project</a></div><div class="next"></div></nav><section class="giscus" aria-label="Comments"><script>
+    (function () {
+      var s = document.createElement('script');
+      s.src = 'https://giscus.app/client.js';
+      s.async = true;
+      s.crossOrigin = 'anonymous';
+      var d = {
+        repo: 'henryle-sys/henryle-sys.github.io', repoId: 'R_kgDOLJVEqg',
+        category: 'Announcements', categoryId: 'DIC_kwDOLJVEqs4CcrgC',
+        mapping: 'pathname', strict: '0', reactionsEnabled: '1', emitMetadata: '0',
+        inputPosition: 'top', lang: 'en', loading: 'lazy',
+        theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+      };
+      Object.keys(d).forEach(function (k) { s.setAttribute('data-' + k.replace(/[A-Z]/g, function (m) { return '-' + m.toLowerCase(); }), d[k]); });
+      document.currentScript.parentNode.appendChild(s);
+    })();
+  </script></section></footer></article><script>
+  (function () {
+    var links = document.querySelectorAll('.toc a');
+    if (!links.length || !('IntersectionObserver' in window)) return;
+    var map = {};
+    links.forEach(function (a) { map[decodeURIComponent(a.getAttribute('href').slice(1))] = a; });
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        links.forEach(function (a) { a.removeAttribute('aria-current'); });
+        var a = map[e.target.id];
+        if (a) a.setAttribute('aria-current', 'true');
+      });
+    }, { rootMargin: '0px 0px -70% 0px' });
+    Object.keys(map).forEach(function (id) { var el = document.getElementById(id); if (el) obs.observe(el); });
+  })();
+</script></div></main><footer class="site-footer"><div class="wrap"><span>Henry Le, Hsinchu. Written for future-me, shared in case it helps you.</span><span class="links"><a href="mailto:henryle.sys@gmail.com">Email</a><a href="https://github.com/henryle-sys">GitHub</a><a href="https://www.linkedin.com/in/henryle-sys/">LinkedIn</a><a href="/rss.xml">RSS</a></span></div></footer><script>
+      (function () {
+        var b = document.getElementById('theme-btn');
+        var label = function () { b.textContent = document.documentElement.dataset.theme === 'dark' ? 'Light' : 'Dark'; };
+        label();
+        b.addEventListener('click', function () {
+          var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+          document.documentElement.dataset.theme = next;
+          try { localStorage.setItem('theme', next); } catch (e) {}
+          label();
+          var f = document.querySelector('iframe.giscus-frame');
+          if (f) f.contentWindow.postMessage({ giscus: { setConfig: { theme: next === 'dark' ? 'dark' : 'light' } } }, 'https://giscus.app');
+        });
+      })();
+    </script></body></html>

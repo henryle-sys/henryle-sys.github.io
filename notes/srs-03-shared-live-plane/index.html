@@ -1,0 +1,124 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SRS: core logic is a flow, not a class | Henry Le</title><meta name="description" content="After the object structure, the business side: how one live stream is identified and shared, and why the core logic is spread across connection, source and consumer."><link rel="canonical" href="https://henryle.dev/notes/srs-03-shared-live-plane/"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="alternate" type="application/rss+xml" title="Henry Le" href="/rss.xml"><link rel="sitemap" href="/sitemap-index.xml"><meta property="og:title" content="SRS: core logic is a flow, not a class | Henry Le"><meta property="og:description" content="After the object structure, the business side: how one live stream is identified and shared, and why the core logic is spread across connection, source and consumer."><meta property="og:url" content="https://henryle.dev/notes/srs-03-shared-live-plane/"><meta property="og:type" content="website"><meta property="og:image" content="https://henryle.dev/og/notes/srs-03-shared-live-plane.png"><meta property="og:image:alt" content="SRS: core logic is a flow, not a class"><meta name="twitter:card" content="summary_large_image"><meta name="generator" content="Astro v7.4.14"><script>
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><link rel="stylesheet" href="/_astro/Base.DGg2bHjZ.css"></head><body><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="wrap"><a class="brand" href="/">Henry Le</a><nav class="nav" aria-label="Main"><a href="/writing/">Writing</a><a href="/notes/" aria-current="page">Notes</a><a href="/projects/">Projects</a><a href="/gpu/">GPU mode</a><a href="/life/">Life</a><a href="/resume/">Resume</a><a href="/search/" class="nav-search">Search</a></nav><a class="head-search" href="/search/">Search</a><button class="theme-btn" type="button" id="theme-btn" aria-label="Switch color theme">Dark</button></div></header><main id="main" class="wrap"><div class="doc-grid"><nav class="rail rail-left" aria-label="SRS code reading pages"><a class="rail-title" href="/notes/">SRS code reading</a><ul><li><a href="/notes/srs-build-and-stream/">SRS: run it, build it, stream a file to it</a></li><li><a href="/notes/srs-01-clion-makefile/">SRS: index the code in CLion with Makefiles</a></li><li><a href="/notes/srs-map-before-the-code/">SRS: a map before the code</a></li><li><a href="/notes/srs-02-rtmp-objects/">SRS: how the objects fit together for RTMP</a></li><li><a href="/notes/srs-03-shared-live-plane/" aria-current="page">SRS: core logic is a flow, not a class</a></li><li><a href="/notes/srs-04-live-source/">SRS: shared live source, one stream for many players</a></li></ul><a class="rail-more" href="/notes/">All notes</a></nav><article class="doc-main" data-pagefind-body><header class="post-head"><div class="crumb" data-pagefind-ignore><a href="/notes/">Notes</a> / <a href="/notes/">SRS code reading</a></div><h1>SRS: core logic is a flow, not a class</h1><div class="post-meta" data-pagefind-ignore><time datetime="2026-04-10">10 Apr 2026</time><span>Updated 4 Dec 2026</span><span>2 min read</span></div></header><div class="prose"><p>After tracing accept → connection → transport → state-threads → RTMP, I asked the next question: where is the real work? I skipped the media data chunks on purpose. There are many protocols and each one is very detailed. I’ll read them when a task needs it.</p>
+<p>At the business level, the thing worth learning is how <strong>one live stream is shared inside the process</strong>.</p>
+<h2 id="not-a-class-diagram">Not a class diagram</h2>
+<p>Up to now I looked at the code with “has-a”: who contains whom. That shows the structure, not the purpose. For the business side I want different answers:</p>
+<ul>
+<li>How is a stream identified?</li>
+<li>Who creates the shared stream object and keeps it?</li>
+<li>Who subscribes to it (the players)?</li>
+<li>What happens when the publisher disconnects?</li>
+</ul>
+<p>Every listener and protocol in SRS ends up serving that layer.</p>
+<h2 id="core-logic-is-not-one-object">Core logic is not one object</h2>
+<p>My first guess was that <code>SrsLiveSource</code> is “the brain”. It isn’t. The core logic is a <strong>flow of data through several objects</strong>:</p>
+<div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.4s4vq.css"><script type="module" src="/_astro/ec.0vx5m.js"></script><figure class="frame"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">publish packet</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">   </span></span><span style="--0:#24292e;--1:#e1e4e8">|</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">   </span></span><span style="--0:#24292e;--1:#e1e4e8">v</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">SrsLiveSource      process, cache, fan out</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">   </span></span><span style="--0:#24292e;--1:#e1e4e8">|</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">   </span></span><span style="--0:#24292e;--1:#e1e4e8">v</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">SrsLiveConsumer    one queue per player</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">   </span></span><span style="--0:#24292e;--1:#e1e4e8">|</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#24292e;--1:#e1e4e8">   </span></span><span style="--0:#24292e;--1:#e1e4e8">v</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292e;--1:#e1e4e8">SrsRtmpConn        send to the player's socket</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="publish packet   |   vSrsLiveSource      process, cache, fan out   |   vSrsLiveConsumer    one queue per player   |   vSrsRtmpConn        send to the player&#x27;s socket"><div></div></button></div></figure></div>
+<p>A streaming server has three different jobs, and SRS gives each one its own object:</p>
+<table>
+<thead>
+<tr>
+<th>Job</th>
+<th>Object</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Control: protocol, session, commands</td>
+<td><code>SrsRtmpConn</code></td>
+</tr>
+<tr>
+<td>State: the truth about one stream</td>
+<td><code>SrsLiveSource</code></td>
+</tr>
+<tr>
+<td>Distribution: one copy per player</td>
+<td><code>SrsLiveConsumer</code></td>
+</tr>
+</tbody>
+</table>
+<p>If you push all three into one class, you get a god object. It can’t scale, and you can’t add another protocol (WebRTC, HLS) without touching everything.</p>
+<table>
+<thead>
+<tr>
+<th>What I thought first</th>
+<th>What it really is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Core logic lives in one class</td>
+<td>Core logic is how the classes work together</td>
+</tr>
+<tr>
+<td><code>SrsLiveSource</code> is the brain</td>
+<td><code>SrsLiveSource</code> is one stage of a pipeline</td>
+</tr>
+<tr>
+<td>The connection is the main controller</td>
+<td>The connection is only the entry point</td>
+</tr>
+</tbody>
+</table>
+<h2 id="manager--source--consumer">Manager → source → consumer</h2>
+<p>The code path, in order:</p>
+<ol>
+<li><strong>A global registry.</strong> At startup SRS creates <code>_srs_sources</code>, a <code>SrsLiveSourceManager</code>. Live RTMP and other entry points all go through it.</li>
+<li><strong>One stream, one source.</strong> The manager keeps a pool (stream key → <code>SrsLiveSource</code>) with <code>fetch_or_create</code> and <code>fetch</code>. Every client of the same stream gets the same source object.</li>
+<li><strong>The bridge from the connection.</strong> In <code>SrsRtmpConn</code>, once the request is parsed, it calls <code>live_sources_-&gt;fetch_or_create(req, ...)</code>, then branches: publish or play. Both branches use the same source. Play goes into <code>playing(source)</code> and creates a consumer.</li>
+<li><strong>Lifecycle.</strong> The socket is still the edge of the app. The question I traced: when the publisher drops, does the stream die with it? The publisher’s connection is destroyed with its client. The source belongs to the stream, not to that connection, so it stays in the pool while the stream is active. A field in the source, <code>stream_die_at_</code>, tracks when the stream died, so it can be cleaned up later.</li>
+</ol>
+<h2 id="in-one-line">In one line</h2>
+<p>The shared live path is what the whole structure serves. Protocols and decoders all end at <strong>one manager, one source per stream, many consumers on that source</strong>. The next note goes inside the source.</p>
+</div><footer class="post-foot" data-pagefind-ignore><p class="tags">Tagged srs, c++, streaming</p><nav class="series-box" aria-label="Series"><h2>SRS code reading</h2><ol><li><a href="/notes/srs-build-and-stream/">SRS: run it, build it, stream a file to it</a></li><li><a href="/notes/srs-01-clion-makefile/">SRS: index the code in CLion with Makefiles</a></li><li><a href="/notes/srs-map-before-the-code/">SRS: a map before the code</a></li><li><a href="/notes/srs-02-rtmp-objects/">SRS: how the objects fit together for RTMP</a></li><li aria-current="page">SRS: core logic is a flow, not a class</li><li><a href="/notes/srs-04-live-source/">SRS: shared live source, one stream for many players</a></li></ol></nav><nav class="pager" aria-label="More posts"><div><a href="/notes/srs-02-rtmp-objects/"><span>Previous in series</span>SRS: how the objects fit together for RTMP</a></div><div class="next"><a href="/notes/srs-04-live-source/"><span>Next in series</span>SRS: shared live source, one stream for many players</a></div></nav><section class="giscus" aria-label="Comments"><script>
+    (function () {
+      var s = document.createElement('script');
+      s.src = 'https://giscus.app/client.js';
+      s.async = true;
+      s.crossOrigin = 'anonymous';
+      var d = {
+        repo: 'henryle-sys/henryle-sys.github.io', repoId: 'R_kgDOLJVEqg',
+        category: 'Announcements', categoryId: 'DIC_kwDOLJVEqs4CcrgC',
+        mapping: 'pathname', strict: '0', reactionsEnabled: '1', emitMetadata: '0',
+        inputPosition: 'top', lang: 'en', loading: 'lazy',
+        theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+      };
+      Object.keys(d).forEach(function (k) { s.setAttribute('data-' + k.replace(/[A-Z]/g, function (m) { return '-' + m.toLowerCase(); }), d[k]); });
+      document.currentScript.parentNode.appendChild(s);
+    })();
+  </script></section></footer></article><nav class="rail rail-right toc" aria-label="On this page"><span class="rail-title">On this page</span><ul><li class="d2"><a href="#not-a-class-diagram">Not a class diagram</a></li><li class="d2"><a href="#core-logic-is-not-one-object">Core logic is not one object</a></li><li class="d2"><a href="#manager--source--consumer">Manager → source → consumer</a></li><li class="d2"><a href="#in-one-line">In one line</a></li></ul></nav><script>
+  (function () {
+    var links = document.querySelectorAll('.toc a');
+    if (!links.length || !('IntersectionObserver' in window)) return;
+    var map = {};
+    links.forEach(function (a) { map[decodeURIComponent(a.getAttribute('href').slice(1))] = a; });
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        links.forEach(function (a) { a.removeAttribute('aria-current'); });
+        var a = map[e.target.id];
+        if (a) a.setAttribute('aria-current', 'true');
+      });
+    }, { rootMargin: '0px 0px -70% 0px' });
+    Object.keys(map).forEach(function (id) { var el = document.getElementById(id); if (el) obs.observe(el); });
+  })();
+</script></div></main><footer class="site-footer"><div class="wrap"><span>Henry Le, Hsinchu. Written for future-me, shared in case it helps you.</span><span class="links"><a href="mailto:henryle.sys@gmail.com">Email</a><a href="https://github.com/henryle-sys">GitHub</a><a href="https://www.linkedin.com/in/henryle-sys/">LinkedIn</a><a href="/rss.xml">RSS</a></span></div></footer><script>
+      (function () {
+        var b = document.getElementById('theme-btn');
+        var label = function () { b.textContent = document.documentElement.dataset.theme === 'dark' ? 'Light' : 'Dark'; };
+        label();
+        b.addEventListener('click', function () {
+          var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+          document.documentElement.dataset.theme = next;
+          try { localStorage.setItem('theme', next); } catch (e) {}
+          label();
+          var f = document.querySelector('iframe.giscus-frame');
+          if (f) f.contentWindow.postMessage({ giscus: { setConfig: { theme: next === 'dark' ? 'dark' : 'light' } } }, 'https://giscus.app');
+        });
+      })();
+    </script></body></html>

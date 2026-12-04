@@ -1,0 +1,103 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Using Notion as a blog editor | Henry Le</title><meta name="description" content="Drafting in Notion, exporting to markdown, publishing with MkDocs: the old workflow behind this site."><link rel="canonical" href="https://henryle.dev/writing/notion-as-blog-editor/"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="alternate" type="application/rss+xml" title="Henry Le" href="/rss.xml"><link rel="sitemap" href="/sitemap-index.xml"><meta property="og:title" content="Using Notion as a blog editor | Henry Le"><meta property="og:description" content="Drafting in Notion, exporting to markdown, publishing with MkDocs: the old workflow behind this site."><meta property="og:url" content="https://henryle.dev/writing/notion-as-blog-editor/"><meta property="og:type" content="website"><meta property="og:image" content="https://henryle.dev/og/writing/notion-as-blog-editor.png"><meta property="og:image:alt" content="Using Notion as a blog editor"><meta name="twitter:card" content="summary_large_image"><meta name="generator" content="Astro v7.4.14"><script>
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><link rel="stylesheet" href="/_astro/Base.DGg2bHjZ.css"></head><body><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="wrap"><a class="brand" href="/">Henry Le</a><nav class="nav" aria-label="Main"><a href="/writing/" aria-current="page">Writing</a><a href="/notes/">Notes</a><a href="/projects/">Projects</a><a href="/gpu/">GPU mode</a><a href="/life/">Life</a><a href="/resume/">Resume</a><a href="/search/" class="nav-search">Search</a></nav><a class="head-search" href="/search/">Search</a><button class="theme-btn" type="button" id="theme-btn" aria-label="Switch color theme">Dark</button></div></header><main id="main" class="wrap"><div class="doc-grid"><nav class="rail rail-left" aria-label="Writing pages"><a class="rail-title" href="/writing/">Writing</a><ul><li><a href="/writing/btrfs-qgroups/">Understanding btrfs qgroups: user space and system calls</a></li><li><a href="/writing/oatpp-http-client/">Learning the Oat++ HTTP client: a quick setup</a></li><li><a href="/writing/notion-as-blog-editor/" aria-current="page">Using Notion as a blog editor</a></li><li><a href="/writing/iotstack-portainer/">Installing IOTStack on Ubuntu and watching containers with Portainer</a></li><li><a href="/writing/leveldb-hello-world/">An example of using LevelDB</a></li></ul><a class="rail-more" href="/writing/">All writing</a></nav><article class="doc-main" data-pagefind-body><header class="post-head"><div class="crumb" data-pagefind-ignore><a href="/writing/">Writing</a></div><h1>Using Notion as a blog editor</h1><div class="post-meta" data-pagefind-ignore><time datetime="2024-01-30">30 Jan 2024</time><span>2 min read</span></div></header><div class="prose"><p>I recently discovered a quick way to compose and publish posts on my <a href="http://github.io/">github.io</a> blog using Notion as the main editor. By initially drafting posts in Notion and then exporting the content to CSV, I can have new posts published on my <a href="http://github.io/">github.io</a> within minutes. Here’s how to do it:</p>
+<h3 id="step-1-set-up-your-notion-account">Step 1: Set Up Your Notion Account</h3>
+<ol>
+<li>Sign up for <a href="https://www.notion.so/henr">Notion</a> if you haven’t already. You can use the web version or download the desktop app.</li>
+<li>Once signed up, create a new page in Notion dedicated to your blog.</li>
+</ol>
+<h3 id="step-2-create-a-blog-page">Step 2: Create a Blog Page</h3>
+<ol>
+<li>In your Notion workspace, create a new page specifically for your blog content.</li>
+<li>This page will serve as the central hub where you organize all your blog posts.</li>
+<li>Utilize Notion’s features such as drag-and-drop for images, toggles, numbering, and customizable layouts to enhance your posts.</li>
+</ol>
+<h3 id="step-3-export-your-page-to-csv">Step 3: Export Your Page to CSV</h3>
+<p><img alt="Using Notion as a blog editor" loading="lazy" decoding="async" width="274" height="125" src="/_astro/untitled.Cmu2O7mQ_aOtuI.webp"></p>
+<ol>
+<li>
+<p>After completing your post, export the page for future publishing.</p>
+<p><img alt="Using Notion as a blog editor" loading="lazy" decoding="async" width="264" height="166" src="/_astro/untitled-1.COc2p-kQ_YCQxB.webp"></p>
+</li>
+<li>
+<p>Locate the export option in the top-right corner of the page.</p>
+</li>
+<li>
+<p>Remember to select CSV as the output format.</p>
+<p><img alt="Using Notion as a blog editor" loading="lazy" decoding="async" width="338" height="254" src="/_astro/untitled-2.xHpLkHMm_NJMoc.webp"></p>
+</li>
+<li>
+<p>After clicking Export, your browser will download the page with a long, unique name, which is normal.</p>
+<p><img alt="Using Notion as a blog editor" loading="lazy" decoding="async" width="114" height="177" src="/_astro/untitled-3.DXFuU7HC_ZOEH83.webp"></p>
+</li>
+</ol>
+<h3 id="step-4-paste-your-page-into-your-mkdocs-project">Step 4: Paste Your Page into Your Mkdocs Project</h3>
+<p><img alt="Using Notion as a blog editor" loading="lazy" decoding="async" width="278" height="161" src="/_astro/untitled-4.Xbrbap5I_ZIWzG5.webp"></p>
+<ol>
+<li>Extract the archive file to obtain the Markdown file along with a folder containing necessary data for the page.</li>
+<li>Your Mkdocs project layout will typically resemble the following. Simply copy and paste the extracted folder and .md file into the docs folder.</li>
+</ol>
+<h3 id="step-5-publish-your-page-and-finish">Step 5: Publish Your Page and Finish</h3>
+<ol>
+<li>
+<p>The final step is to modify your mkdocs.yml file to display your page on your <a href="http://github.io/">github.io</a>. Instructions for modifying mkdocs.yml can be found <a href="https://www.mkdocs.org/getting-started/">here</a>.</p>
+</li>
+<li>
+<p>Once you’ve made the necessary modifications, push your page using the <code>mkdocs gh-deploy</code> command.</p>
+<div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.4s4vq.css"><script type="module" src="/_astro/ec.0vx5m.js"></script><figure class="frame is-terminal"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="bash"><code><div class="ec-line"><div class="code"><span style="--0:#616972;--1:#99A0A6"># mkdocs gh-deploy</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code=""><div></div></button></div></figure></div>
+</li>
+</ol>
+<h3 id="conclusion">Conclusion</h3>
+<p>Using Notion as a blog editor offers flexibility, organization, and ease of use. With its intuitive interface and powerful features, you can efficiently manage your blog content and focus on creating engaging posts.</p>
+</div><footer class="post-foot" data-pagefind-ignore><p class="tags">Tagged tools</p><nav class="pager" aria-label="More posts"><div><a href="/writing/iotstack-portainer/"><span>Older</span>Installing IOTStack on Ubuntu and watching containers with Portainer</a></div><div class="next"><a href="/writing/oatpp-http-client/"><span>Newer</span>Learning the Oat++ HTTP client: a quick setup</a></div></nav><section class="giscus" aria-label="Comments"><script>
+    (function () {
+      var s = document.createElement('script');
+      s.src = 'https://giscus.app/client.js';
+      s.async = true;
+      s.crossOrigin = 'anonymous';
+      var d = {
+        repo: 'henryle-sys/henryle-sys.github.io', repoId: 'R_kgDOLJVEqg',
+        category: 'Announcements', categoryId: 'DIC_kwDOLJVEqs4CcrgC',
+        mapping: 'pathname', strict: '0', reactionsEnabled: '1', emitMetadata: '0',
+        inputPosition: 'top', lang: 'en', loading: 'lazy',
+        theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+      };
+      Object.keys(d).forEach(function (k) { s.setAttribute('data-' + k.replace(/[A-Z]/g, function (m) { return '-' + m.toLowerCase(); }), d[k]); });
+      document.currentScript.parentNode.appendChild(s);
+    })();
+  </script></section></footer></article><nav class="rail rail-right toc" aria-label="On this page"><span class="rail-title">On this page</span><ul><li class="d3"><a href="#step-1-set-up-your-notion-account">Step 1: Set Up Your Notion Account</a></li><li class="d3"><a href="#step-2-create-a-blog-page">Step 2: Create a Blog Page</a></li><li class="d3"><a href="#step-3-export-your-page-to-csv">Step 3: Export Your Page to CSV</a></li><li class="d3"><a href="#step-4-paste-your-page-into-your-mkdocs-project">Step 4: Paste Your Page into Your Mkdocs Project</a></li><li class="d3"><a href="#step-5-publish-your-page-and-finish">Step 5: Publish Your Page and Finish</a></li><li class="d3"><a href="#conclusion">Conclusion</a></li></ul></nav><script>
+  (function () {
+    var links = document.querySelectorAll('.toc a');
+    if (!links.length || !('IntersectionObserver' in window)) return;
+    var map = {};
+    links.forEach(function (a) { map[decodeURIComponent(a.getAttribute('href').slice(1))] = a; });
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        links.forEach(function (a) { a.removeAttribute('aria-current'); });
+        var a = map[e.target.id];
+        if (a) a.setAttribute('aria-current', 'true');
+      });
+    }, { rootMargin: '0px 0px -70% 0px' });
+    Object.keys(map).forEach(function (id) { var el = document.getElementById(id); if (el) obs.observe(el); });
+  })();
+</script></div></main><footer class="site-footer"><div class="wrap"><span>Henry Le, Hsinchu. Written for future-me, shared in case it helps you.</span><span class="links"><a href="mailto:henryle.sys@gmail.com">Email</a><a href="https://github.com/henryle-sys">GitHub</a><a href="https://www.linkedin.com/in/henryle-sys/">LinkedIn</a><a href="/rss.xml">RSS</a></span></div></footer><script>
+      (function () {
+        var b = document.getElementById('theme-btn');
+        var label = function () { b.textContent = document.documentElement.dataset.theme === 'dark' ? 'Light' : 'Dark'; };
+        label();
+        b.addEventListener('click', function () {
+          var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+          document.documentElement.dataset.theme = next;
+          try { localStorage.setItem('theme', next); } catch (e) {}
+          label();
+          var f = document.querySelector('iframe.giscus-frame');
+          if (f) f.contentWindow.postMessage({ giscus: { setConfig: { theme: next === 'dark' ? 'dark' : 'light' } } }, 'https://giscus.app');
+        });
+      })();
+    </script></body></html>

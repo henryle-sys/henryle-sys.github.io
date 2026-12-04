@@ -1,0 +1,51 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The btrfs storage layer of a cloud file service | Henry Le</title><meta name="description" content="Subvolumes, quota groups and the tests around them, in the main C++ file service. It starts with a delete that said OK and did nothing."><link rel="canonical" href="https://henryle.dev/projects/btrfs-storage/"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="alternate" type="application/rss+xml" title="Henry Le" href="/rss.xml"><link rel="sitemap" href="/sitemap-index.xml"><meta property="og:title" content="The btrfs storage layer of a cloud file service | Henry Le"><meta property="og:description" content="Subvolumes, quota groups and the tests around them, in the main C++ file service. It starts with a delete that said OK and did nothing."><meta property="og:url" content="https://henryle.dev/projects/btrfs-storage/"><meta property="og:type" content="website"><meta property="og:image" content="https://henryle.dev/og/projects/btrfs-storage.png"><meta property="og:image:alt" content="The btrfs storage layer of a cloud file service"><meta name="twitter:card" content="summary_large_image"><meta name="generator" content="Astro v7.4.14"><script>
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><link rel="stylesheet" href="/_astro/Base.DGg2bHjZ.css"></head><body><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="wrap"><a class="brand" href="/">Henry Le</a><nav class="nav" aria-label="Main"><a href="/writing/">Writing</a><a href="/notes/">Notes</a><a href="/projects/" aria-current="page">Projects</a><a href="/gpu/">GPU mode</a><a href="/life/">Life</a><a href="/resume/">Resume</a><a href="/search/" class="nav-search">Search</a></nav><a class="head-search" href="/search/">Search</a><button class="theme-btn" type="button" id="theme-btn" aria-label="Switch color theme">Dark</button></div></header><main id="main" class="wrap"><div class="doc-grid"><nav class="rail rail-left" aria-label="Projects pages"><a class="rail-title" href="/projects/">Projects</a><ul><li><a href="/projects/librestclient/">librestclient</a></li><li><a href="/projects/btrfs-storage/" aria-current="page">The btrfs storage layer of a cloud file service</a></li><li><a href="/projects/zfs-snapshots/">ZFS snapshot service</a></li><li><a href="/projects/pcie-gps-driver/">A Linux PCIe driver for GPS timing on 5G base stations</a></li><li><a href="/projects/workforce-backend/">Keeping a scheduling backend healthy as its only maintainer</a></li></ul><a class="rail-more" href="/resume/">Short résumé</a></nav><article class="doc-main" data-pagefind-body><header class="post-head"><div class="crumb" data-pagefind-ignore><a href="/projects/">Projects</a></div><h1>The btrfs storage layer of a cloud file service</h1><p class="proj-meta" data-pagefind-ignore>Aug 2022 – Feb 2026. Owner of the btrfs adaptor; backend team of 3–5.</p><ul class="stack" aria-label="Tech stack" data-pagefind-ignore><li>C++</li><li>btrfs</li><li>quota / qgroup</li><li>LevelDB</li><li>CI</li></ul></header><div class="prose"><h2 id="the-delete-that-said-ok">The delete that said OK</h2>
+<p>An unlink across two storage domains came back as success. It should have been an error: the operation never happened.</p>
+<p>Nothing crashed, so nothing pointed at it. I traced the call down into the VFS adaptor, found the cross-domain path that returned success without doing the work, and fixed it.</p>
+<p>It did no damage on its own. The problem is that every layer above it believed the result. A silent success is worse than a loud failure, and since then I read “returns OK” with more suspicion.</p>
+<h2 id="why-i-had-to-go-below-libbtrfsutil">Why I had to go below libbtrfsutil</h2>
+<p>The service gives each user or share its own btrfs subvolume with a size limit. <code>libbtrfsutil</code> covers subvolumes well, but it can’t create quota groups or set their limits. For that you talk to the kernel directly, the same way <code>btrfs-progs</code> does:</p>
+<div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.4s4vq.css"><script type="module" src="/_astro/ec.0vx5m.js"></script><figure class="frame"><figcaption class="header"></figcaption><pre data-language="cpp"><code><div class="ec-line"><div class="code"><span style="--0:#BF3441;--1:#F97583">struct</span><span style="--0:#24292E;--1:#E1E4E8"> </span><span style="--0:#6F42C1;--1:#B392F0">btrfs_ioctl_qgroup_limit_args</span><span style="--0:#24292E;--1:#E1E4E8"> </span><span style="--0:#6F42C1;--1:#B392F0">args</span><span style="--0:#24292E;--1:#E1E4E8">{};</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292E;--1:#E1E4E8">args.qgroupid       </span><span style="--0:#BF3441;--1:#F97583">=</span><span style="--0:#24292E;--1:#E1E4E8"> qgroupid;</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292E;--1:#E1E4E8">args.lim.flags      </span><span style="--0:#BF3441;--1:#F97583">=</span><span style="--0:#24292E;--1:#E1E4E8"> BTRFS_QGROUP_LIMIT_MAX_RFER;</span></div></div><div class="ec-line"><div class="code"><span style="--0:#24292E;--1:#E1E4E8">args.lim.max_referenced </span><span style="--0:#BF3441;--1:#F97583">=</span><span style="--0:#24292E;--1:#E1E4E8"> limit_bytes;</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#BF3441;--1:#F97583">int</span><span style="--0:#24292E;--1:#E1E4E8"> ret </span><span style="--0:#BF3441;--1:#F97583">=</span><span style="--0:#24292E;--1:#E1E4E8"> </span><span style="--0:#6F42C1;--1:#B392F0">ioctl</span><span style="--0:#24292E;--1:#E1E4E8">(fd, BTRFS_IOC_QGROUP_LIMIT, </span><span style="--0:#BF3441;--1:#F97583">&amp;</span><span style="--0:#24292E;--1:#E1E4E8">args);</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="struct btrfs_ioctl_qgroup_limit_args args{};args.qgroupid       = qgroupid;args.lim.flags      = BTRFS_QGROUP_LIMIT_MAX_RFER;args.lim.max_referenced = limit_bytes;int ret = ioctl(fd, BTRFS_IOC_QGROUP_LIMIT, &amp;args);"><div></div></button></div></figure></div>
+<p>The part that took time to understand is what gets counted. <strong>Referenced</strong> space is everything the subvolume can see, shared blocks included. <strong>Exclusive</strong> space is only what no one else shares. A snapshot can reference a lot and own almost nothing. I wrote the longer version up in <a href="/writing/btrfs-qgroups/">Understanding btrfs qgroups</a>.</p>
+<p>I also check the quota in the request handler, before the write reaches the kernel. The kernel would refuse the write anyway, but the user then gets a clear “quota exceeded” error instead of a generic I/O failure.</p>
+<h2 id="the-rest-of-it">The rest of it</h2>
+<p>Over three and a half years I owned the btrfs adaptor (subvolume control, quota groups, quota checks) and added a few things around it: batch metadata calls (many extended attributes in one request, <code>statvfs</code>, <code>du</code>), Windows-style renaming when two files want the same name, and about 5k lines of regression and stress tests for path resolution, LevelDB atomic writes and btrfs writes, all running in CI.</p>
+<p>Later the btrfs access code moved out of the main service into its own library. Others built it; I took it over and maintain it now.</p>
+</div><footer class="post-foot" data-pagefind-ignore><p><a href="/projects/">All projects</a> or <a href="/resume/">the short résumé</a>.</p></footer></article><nav class="rail rail-right toc" aria-label="On this page"><span class="rail-title">On this page</span><ul><li class="d2"><a href="#the-delete-that-said-ok">The delete that said OK</a></li><li class="d2"><a href="#why-i-had-to-go-below-libbtrfsutil">Why I had to go below libbtrfsutil</a></li><li class="d2"><a href="#the-rest-of-it">The rest of it</a></li></ul></nav><script>
+  (function () {
+    var links = document.querySelectorAll('.toc a');
+    if (!links.length || !('IntersectionObserver' in window)) return;
+    var map = {};
+    links.forEach(function (a) { map[decodeURIComponent(a.getAttribute('href').slice(1))] = a; });
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        links.forEach(function (a) { a.removeAttribute('aria-current'); });
+        var a = map[e.target.id];
+        if (a) a.setAttribute('aria-current', 'true');
+      });
+    }, { rootMargin: '0px 0px -70% 0px' });
+    Object.keys(map).forEach(function (id) { var el = document.getElementById(id); if (el) obs.observe(el); });
+  })();
+</script></div></main><footer class="site-footer"><div class="wrap"><span>Henry Le, Hsinchu. Written for future-me, shared in case it helps you.</span><span class="links"><a href="mailto:henryle.sys@gmail.com">Email</a><a href="https://github.com/henryle-sys">GitHub</a><a href="https://www.linkedin.com/in/henryle-sys/">LinkedIn</a><a href="/rss.xml">RSS</a></span></div></footer><script>
+      (function () {
+        var b = document.getElementById('theme-btn');
+        var label = function () { b.textContent = document.documentElement.dataset.theme === 'dark' ? 'Light' : 'Dark'; };
+        label();
+        b.addEventListener('click', function () {
+          var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+          document.documentElement.dataset.theme = next;
+          try { localStorage.setItem('theme', next); } catch (e) {}
+          label();
+          var f = document.querySelector('iframe.giscus-frame');
+          if (f) f.contentWindow.postMessage({ giscus: { setConfig: { theme: next === 'dark' ? 'dark' : 'light' } } }, 'https://giscus.app');
+        });
+      })();
+    </script></body></html>
